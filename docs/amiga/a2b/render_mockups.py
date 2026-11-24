@@ -178,17 +178,22 @@ def board(im,name='training-01',overview=False,scenario=False,step=0):
 
 ORDERS=['FORWARD 1','FORWARD 2','BACK 1','TURN LEFT','TURN RIGHT','TURN 180','DROP','TOGGLE','WAIT']
 def order_icon(im,x,y,i,c=5):
-    if i<3:
-        arrow(im,x,y,'S' if i==2 else 'N',c)
-        if i==1:line(im,[(x+2,y+12),(x+2,y+4)],c)
-    elif i<6:
-        if i==4:
-            line(im,[(x+3,y+12),(x+3,y+4),(x+12,y+4)],c,2)
-            line(im,[(x+9,y+1),(x+12,y+4),(x+9,y+7)],c)
-        else:
-            line(im,[(x+12,y+12),(x+12,y+4),(x+3,y+4)],c,2)
-            if i==3:line(im,[(x+6,y+1),(x+3,y+4),(x+6,y+7)],c)
-            if i==5:line(im,[(x+3,y+4),(x+3,y+12),(x+1,y+10)],c)
+    if i==0 or i==2:
+        # Symmetric three-pixel shaft and inset head; never touches row border.
+        points=[(8,2),(4,6),(7,6),(7,12),(9,12),(9,6),(12,6)]
+        if i==2:points=[(px,14-py) for px,py in points]
+        ImageDraw.Draw(im).polygon([(x+px,y+py) for px,py in points],fill=c)
+    elif i==1:
+        for cx in (4,11):
+            ImageDraw.Draw(im).polygon([(x+cx,y+3),(x+cx-2,y+5),(x+cx+2,y+5)],fill=c)
+            line(im,[(x+cx,y+5),(x+cx,y+12)],c)
+    elif i in (3,4):
+        points=[(2,5),(6,1),(6,4),(13,4),(13,12),(11,12),(11,6),(6,6),(6,9)]
+        if i==4:points=[(15-px,py) for px,py in points]
+        ImageDraw.Draw(im).polygon([(x+px,y+py) for px,py in points],fill=c)
+    elif i==5:
+        line(im,[(x+12,y+12),(x+13,y+9),(x+13,y+6),(x+11,y+3),(x+8,y+2),(x+5,y+3),(x+3,y+6),(x+3,y+10)],c,2)
+        ImageDraw.Draw(im).polygon([(x+1,y+9),(x+3,y+13),(x+6,y+9)],fill=c)
     elif i==6:
         box(im,(x+4,y+1,x+10,y+7),10,15);line(im,[(x+7,y+8),(x+7,y+12),(x+4,y+10)],c)
     elif i==7:

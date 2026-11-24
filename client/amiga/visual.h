@@ -9,11 +9,14 @@ extern "C" {
 typedef struct {
   ba_world before;
   uint8_t event, frame, duration, active;
-  uint8_t effect, sx, sy, tx, ty, subject;
+  uint8_t effect, sx, sy, tx, ty, subject, points, shunt;
+  uint8_t minimum_fields; /* PAL elapsed-time floor, independent of CPU speed */
 } ba_animation;
 void ba_animation_begin(ba_animation *, unsigned event);
 void ba_animation_record(ba_animation *, const uint8_t *, unsigned);
+int ba_animation_advance(ba_animation *, uint32_t elapsed_fields);
 int ba_animation_tick(ba_animation *); /* exactly one completion per event */
+int ba_effect_cell(const ba_animation *, int x, int y);
 int ba_lerp(int from, int to, const ba_animation *);
 unsigned ba_tile_image(const ba_world *, unsigned cell);
 #ifdef __cplusplus

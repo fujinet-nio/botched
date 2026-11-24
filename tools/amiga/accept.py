@@ -264,8 +264,15 @@ channel:
                         p=event['params']
                         assert fr[0][4:]==(p['from_x']*16,p['from_y']*16),fr
                         assert fr[-1][4:]==(p['x']*16,p['y']*16),fr
-                        assert len(fr)==(17 if event['type']=='ROBOT_PUSHED' else 13)
+                        assert len(fr)==(11 if event['type']=='ROBOT_PUSHED' else 9)
                         assert all(abs(b[4]-a[4])+abs(b[5]-a[5])<=2 for a,b in zip(fr,fr[1:])),fr
+                # Effects must retain their elapsed-time minimum,
+                # even on a faster host/profile.
+                for ordinal,event in enumerate(authoritative,1):
+                    kind=event_names.index(event['type'])+1
+                    floor=45 if kind==9 else 30 if kind==8 else 60 if kind==30 and event['params']['reason']=='SHUNT' else 40 if kind in (20,30) else 35 if kind in (15,24) else 30 if kind in (3,4,16) else 14 if kind in (5,7) else 20
+                    timing=re.search(r'ANIM ordinal='+str(ordinal)+r' type=\d+ frames=\d+ fields=(\d+)',log)
+                    assert timing and int(timing[1])>=floor,(ordinal,event,timing[1] if timing else None)
                 assert 'ROUND round=' in log
             return authoritative
         authoritative=check_replay(match,log,snap['state_version'])
@@ -310,6 +317,14 @@ channel:
                         for order in program:key(order)
                         key(40)
                         wait(lambda:f'SUBMIT round={rnd} ' in plog.read_text(),60,'trap programme')
+                        if a2b2 and rnd==2:
+                            def burst_frame():
+                                hit=re.search(r'EVENT ordinal=(\d+) type=24 ',plog.read_text())
+                                return hit and re.search(r'FRAME ordinal='+hit[1]+r' step=2 ',plog.read_text())
+                            wait(burst_frame,90,'trap burst frame')
+                            for frame in range(3):
+                                ipc('SCREENSHOT',str(work/f'trap-burst-{frame}.png'));time.sleep(.15)
+
                     wait(lambda:re.search(r'^RESULT .* phase=2 ',plog.read_text(),re.M),180,'trap completion')
                     trap_events=check_replay(mid,plog.read_text(),baseline)
                     assert any(e['type']=='TRAP_TRIGGERED' for e in trap_events),trap_events
@@ -330,6 +345,12 @@ channel:
                     wait(lambda:re.search(r'EVENT ordinal=\d+ type=9 ',plog.read_text()),120,'authoritative push')
                     for frame in range(4):
                         ipc('SCREENSHOT',str(work/f'push-{frame}.png'));time.sleep(.15)
+                    def disable_frame():
+                        hit=re.search(r'EVENT ordinal=(\d+) type=20 ',plog.read_text())
+                        return hit and re.search(r'FRAME ordinal='+hit[1]+r' step=2 ',plog.read_text())
+                    wait(disable_frame,60,'disable explosion')
+                    for frame in range(3):
+                        ipc('SCREENSHOT',str(work/f'disable-{frame}.png'));time.sleep(.15)
                     def shunt_caption_frame():
                         match=re.search(r'CAPTION ordinal=(\d+).*SHUNT',plog.read_text())
                         return match and re.search(r'FRAME ordinal='+match[1]+r' step=1 ',plog.read_text())

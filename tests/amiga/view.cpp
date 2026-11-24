@@ -1,7 +1,7 @@
 #include "view.h"
-#include "narration.h"
 #include "binary_codec.hpp"
 #include "botched/engine.hpp"
+#include "narration.h"
 #include "visual.h"
 #include <cstring>
 #include <iostream>
@@ -259,14 +259,19 @@ int main() {
             "turret range two");
     }
     {
-      ba_story = {}; ba_story.count = 16;
+      ba_story = {};
+      ba_story.count = 16;
       v.panel = 0;
-      check(ba_view_key(&v, &e, &w, 0x25) == BA_CHANGED && v.panel == 3, "H opens history");
-      for (int i=0;i<20;++i) ba_view_key(&v,&e,&w,0x4c);
-      check(ba_story.scroll==15,"history oldest bound");
-      for (int i=0;i<20;++i) ba_view_key(&v,&e,&w,0x4d);
-      check(!ba_story.scroll,"history newest bound");
-      ba_view_key(&v,&e,&w,0x45);check(!v.panel,"Escape returns from history");
+      check(ba_view_key(&v, &e, &w, 0x25) == BA_CHANGED && v.panel == 3,
+            "H opens history");
+      for (int i = 0; i < 20; ++i)
+        ba_view_key(&v, &e, &w, 0x4c);
+      check(ba_story.scroll == 15, "history oldest bound");
+      for (int i = 0; i < 20; ++i)
+        ba_view_key(&v, &e, &w, 0x4d);
+      check(!ba_story.scroll, "history newest bound");
+      ba_view_key(&v, &e, &w, 0x45);
+      check(!v.panel, "Escape returns from history");
     }
     for (unsigned y = 1; y <= 16; ++y)
       for (unsigned x = 1; x <= 20; ++x) {
@@ -276,6 +281,21 @@ int main() {
         check(v.cx == (x > 12 ? x - 12 : 0) && v.cy == (y > 10 ? y - 10 : 0),
               "all legal viewport dimensions");
       }
+    for (unsigned y = 0; y < 16; ++y) {
+      for (unsigned x = 1; x <= 6; ++x)
+        check(ba_asset_pixel(BA_ORDER + 1, x, y) ==
+                  ba_asset_pixel(BA_ORDER + 1, x + 7, y),
+              "Forward 2 matching arrows");
+      for (unsigned x = 0; x < 16; ++x) {
+        check(ba_asset_pixel(BA_ORDER + 3, x, y) ==
+                  ba_asset_pixel(BA_ORDER + 4, 15 - x, y),
+              "turn arrows mirror symmetrically");
+        if (y >= 14)
+          for (unsigned k = 0; k < 6; ++k)
+            check(!ba_asset_pixel(BA_ORDER + k, x, y),
+                  "command icon bottom inset");
+      }
+    }
     for (unsigned k = 0; k < BA_ASSETS; ++k)
       for (unsigned y = 0; y < 16; ++y)
         for (unsigned x = 0; x < 16; ++x)

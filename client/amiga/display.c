@@ -286,7 +286,7 @@ static void objects(const ba_world *w, const ba_animation *a, int paint) {
       }
     }
     if (changed && (a->event == 15 || a->event == 30)) {
-      unsigned n = a->frame;
+      unsigned n = a->frame * 4 / a->duration;
       rect(ox + x + 7, oy + y + 1, 1, 3, 15);
       rect(ox + x + 6, oy + y + 2, 3, 1, 15);
       rect(ox + x + 2 + n, oy + y + 1, 1, 1, 5);
@@ -309,6 +309,94 @@ static void outline(int x, int y, int size, unsigned pen) {
   rect(x, y + size - 1, size, 1, pen);
   rect(x, y, 1, size, pen);
   rect(x + size - 1, y, 1, size, pen);
+}
+/* Small OCS-friendly bursts: fixed rays, integer geometry, existing palette.
+ * All endpoints are clipped to the board, never the order editor or sidebar. */
+static void fx_line(int x0, int y0, int x1, int y1, unsigned pen) {
+  if ((x0 < 4 && x1 < 4) || (x0 >= 196 && x1 >= 196) || (y0 < 40 && y1 < 40) ||
+      (y0 >= 200 && y1 >= 200))
+    return;
+  if (x0 < 4)
+    x0 = 4;
+  if (x0 > 195)
+    x0 = 195;
+  if (x1 < 4)
+    x1 = 4;
+  if (x1 > 195)
+    x1 = 195;
+  if (y0 < 40)
+    y0 = 40;
+  if (y0 > 199)
+    y0 = 199;
+  if (y1 < 40)
+    y1 = 40;
+  if (y1 > 199)
+    y1 = 199;
+  SetAPen(&canvas, pen);
+  Move(&canvas, x0, y0);
+  Draw(&canvas, x1, y1);
+}
+static int effect_label(const ba_animation *a, char label[16], int *lx,
+                        int *ly) {
+  label[0] = 0;
+  if (a->effect == 6)
+    sprintf(label, a->shunt ? "SHUNT! +%ld" : "+%ld", (long)a->points);
+  else if (a->effect == 4)
+    strcpy(label, "DISABLED");
+  else if (a->effect == 5)
+    strcpy(label, "-1");
+  if (label[0]) {
+    int width = strlen(label) * 6, left = ox + a->sx * 16 + 8 - width / 2,
+        top = oy + a->sy * 16 + 8 - 18 - (a->frame * 16 / a->duration) / 4;
+    if (left < 4)
+      left = 4;
+    if (left + width > 196)
+      left = 196 - width;
+    if (top < 40)
+      top = 40;
+    if (top > 192)
+      top = 192;
+    *lx = left;
+    *ly = top;
+    return width;
+  }
+  *lx = *ly = 0;
+  return 0;
+}
+static void burst(const ba_animation *a) {
+  static const signed char dx[8] = {0, 1, 1, 1, 0, -1, -1, -1},
+                           dy[8] = {-1, -1, 0, 1, 1, 1, 0, -1};
+  int x = ox + a->sx * 16 + 8, y = oy + a->sy * 16 + 8;
+  unsigned i, progress = a->frame * 16 / a->duration;
+  int outer = 8 + progress, inner = progress / 2 + 2;
+  unsigned pen = a->frame % 3 == 0                                      ? 15
+                 : a->effect == 8                                       ? 7
+                 : (a->effect == 6 || a->effect == 4 || a->effect == 7) ? 10
+                                                                        : 12;
+  char label[16];
+  if (a->effect == 5) {
+    outer = 6 + progress / 2;
+    inner = 2 + progress / 3;
+  }
+  for (i = 0; i < 8; ++i) {
+    fx_line(x + dx[i] * inner, y + dy[i] * inner, x + dx[i] * outer,
+            y + dy[i] * outer, pen);
+    if (a->effect == 2 || a->effect == 6 || a->effect == 8)
+      fx_line(x + dx[i] * outer, y + dy[i] * outer, x + dx[(i + 1) % 8] * outer,
+              y + dy[(i + 1) % 8] * outer, pen);
+  }
+  if (a->frame < a->duration / 3 && (a->effect == 4 || a->effect == 7))
+    rect(x - 4, y - 4, 9, 9, 15);
+  {
+    int left, top, width = effect_label(a, label, &left, &top);
+    if (!width)
+      return;
+    rect(left - 1, top - 1, width + 2, 9, 0);
+    WaitBlit();
+    SetAPen(&canvas, 15);
+    Move(&canvas, left, top + 6);
+    Text(&canvas, label, strlen(label));
+  }
 }
 static void detail_tile(const ba_world *w, unsigned cell, int x, int y) {
   unsigned tile = tile_images[cell],
@@ -435,6 +523,11 @@ void ba_draw(const ba_world *w, const ba_editor *e, const char *status,
           ba_view_center(&ba_viewport, w, w->players[i][2], w->players[i][3]);
         break;
       }
+  if (a->active && !a->frame && a->effect >= 4 && !ba_viewport.inspect &&
+      !ba_viewport.overview &&
+      (a->sx < ba_viewport.cx || a->sx >= ba_viewport.cx + 12 ||
+       a->sy < ba_viewport.cy || a->sy >= ba_viewport.cy + 10))
+    ba_view_center(&ba_viewport, w, a->sx, a->sy);
   force = !initialized || board_mode != ba_viewport.panel ||
           old_view.cx != ba_viewport.cx || old_view.cy != ba_viewport.cy ||
           old_view.overview != ba_viewport.overview;
@@ -520,17 +613,14 @@ void ba_draw(const ba_world *w, const ba_editor *e, const char *status,
                         0xc0);
     }
     if (a->active && a->effect) {
+      char label[16];
+      int left, top, width = effect_label(a, label, &left, &top);
       for (i = 0; i < w->tile_count; ++i) {
         int x = i % w->width, y = i / w->width;
-        if ((a->effect == 2 && x >= a->sx - 1 && x <= a->sx + 1 &&
-             y >= a->sy - 1 && y <= a->sy + 1) ||
-            (a->effect == 3 && x == a->sx && y == a->sy) ||
-            (a->effect == 1 && ((x == a->sx && x == a->tx &&
-                                 y >= (a->sy < a->ty ? a->sy : a->ty) &&
-                                 y <= (a->sy > a->ty ? a->sy : a->ty)) ||
-                                (y == a->sy && y == a->ty &&
-                                 x >= (a->sx < a->tx ? a->sx : a->tx) &&
-                                 x <= (a->sx > a->tx ? a->sx : a->tx)))))
+        if (ba_effect_cell(a, x, y) ||
+            (width && ox + x * 16 < left + width + 1 &&
+             ox + x * 16 + 16 > left - 1 && oy + y * 16 < top + 8 &&
+             oy + y * 16 + 16 > top - 1))
           signatures[i] += 0x4000000 + a->frame;
       }
     }
@@ -563,13 +653,10 @@ void ba_draw(const ba_world *w, const ba_editor *e, const char *status,
             rect(x0 < x1 ? x0 : x1, y0 < y1 ? y0 : y1,
                  (x0 > x1 ? x0 - x1 : x1 - x0) + 2,
                  (y0 > y1 ? y0 - y1 : y1 - y0) + 2, a->frame & 1 ? 15 : 12);
-          } else if (a->effect == 2) {
-            for (i = 0; i < 9; ++i)
-              outline(ox + (a->sx + (int)(i % 3) - 1) * 16 + 2,
-                      oy + (a->sy + (int)(i / 3) - 1) * 16 + 2, 12,
-                      a->frame & 1 ? 15 : 12);
-          } else
+          } else if (a->effect == 3)
             outline(ox + a->sx * 16 + 2, oy + a->sy * 16 + 2, 12, 12);
+          else
+            burst(a);
         }
         if (ba_viewport.inspect)
           outline(ox + ba_viewport.x * 16, oy + ba_viewport.y * 16, 16, 5);

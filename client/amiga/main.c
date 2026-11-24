@@ -49,8 +49,11 @@ int main(int argc, char **argv) {
   while (!quit) {
     int completed = 0;
     if (animation.active) {
-      redraw = 1;
-      completed = ba_animation_tick(&animation);
+      int advanced =
+          ba_animation_advance(&animation, ba_display_time() - animation_start);
+      if (advanced >= 0)
+        redraw = 1;
+      completed = advanced == 1;
     }
     actions = ba_input(&editor, &shown);
     if (actions & BA_QUIT)
@@ -250,7 +253,8 @@ int main(int argc, char **argv) {
     if (redraw) {
       unsigned long draw_start = ba_display_time();
       ba_draw(&shown, &editor, status, &animation);
-      if (capture && (animation.active || completed)) {
+      if (capture && (animation.active || completed) &&
+          animation.frame == animation_draws) {
         unsigned long now = ba_display_time();
         ++animation_draws;
         int px = -1, py = -1;

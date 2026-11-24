@@ -71,6 +71,31 @@ int main(int argc, char **argv) {
       ba_animation a{};
       ba_animation_begin(&a, b[2]);
       ba_animation_record(&a, b.data(), b.size());
+      if (a.minimum_fields) {
+        unsigned completed = 0;
+        for (unsigned elapsed = 0; elapsed <= a.minimum_fields + 2; ++elapsed) {
+          int result = ba_animation_advance(&a, elapsed);
+          if (result == 1) {
+            check(elapsed >= a.minimum_fields, "effect completed too early");
+            ++completed;
+          }
+        }
+        check(completed == 1 && !a.active,
+              "elapsed-time pacing completes exactly once");
+      }
+      if (b[2] == 20)
+        check(a.effect == 4, "disable must have an explosion");
+      if (name == "EVENT-SCORE_AWARDED")
+        check(a.shunt && a.points == 8 && a.minimum_fields == 60,
+              "SHUNT emphasis from authoritative score");
+      if (name == "EVENT-SCORE_AWARDED") {
+        ba_animation dead{};
+        dead.before.players[0][1] = 1;
+        ba_animation_begin(&dead, 30);
+        ba_animation_record(&dead, b.data(), b.size());
+        check(!dead.effect && dead.minimum_fields == 60,
+              "disabled scorer has no invented board position");
+      }
       std::fill(b.begin(), b.end(), 0);
       check(c->line[0][0], "caption borrowed page bytes");
     }
@@ -87,6 +112,26 @@ int main(int argc, char **argv) {
         ba_animation_tick(&a);
       }
       check(ba_lerp(100, 100 + d, &a) == 100 + d, "endpoint omitted");
+    }
+    {
+      ba_animation a{};
+      ba_animation_begin(&a, 20);
+      a.effect = 4;
+      a.sx = a.sy = 5;
+      for (unsigned frame = 0; frame < a.duration; ++frame) {
+        a.frame = frame;
+        int radius = 8 + frame * 16 / a.duration;
+        for (int dy = -1; dy <= 1; ++dy)
+          for (int dx = -1; dx <= 1; ++dx)
+            check(ba_effect_cell(&a, (88 + dx * radius) / 16,
+                                 (88 + dy * radius) / 16),
+                  "burst ray outside dirty footprint");
+      }
+      check(!ba_effect_cell(&a, 3, 5),
+            "unaffected outer cells should not repaint");
+      a.active = 0;
+      check(!ba_effect_cell(&a, 5, 5),
+            "completed burst leaves no dirty marker");
     }
     story = {};
     ba_narrate(&story, order.data(), order.size());

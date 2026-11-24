@@ -142,7 +142,7 @@ static void top(const ba_world *w) {
       text(x + 23 + j * 15, 28, b, 5 + p);
       if (ba_story.round == w->snapshot[1] &&
           (ba_story.done[i - 1] & (1u << (p - 1))))
-        rect(x + 24 + j * 15, 35, 5, 1, 5);
+        rect(x + 23 + j * 15, 35, 5, 1, 5);
       if (ba_story.round == w->snapshot[1] &&
           (ba_story.skipped[i - 1] & (1u << (p - 1))))
         rect(x + 21 + j * 15, 30, 10, 1, 4);
@@ -283,6 +283,9 @@ static void order_row(unsigned i, const ba_editor *e) {
 static void side(const ba_world *w, const ba_editor *e) {
   unsigned i;
   char b[40];
+  const ba_caption *caption = ba_caption_at(&ba_story, 0);
+  unsigned emphatic = caption && (caption->event == 15 ||
+                                  caption->event == 20 || caption->event == 30);
   ba_view keyview = ba_viewport;
   uint32_t h;
   keyview.choice = 0;
@@ -302,6 +305,9 @@ static void side(const ba_world *w, const ba_editor *e) {
   else
     h = hash(h, &ba_story.round, 5);
   h = hash(h, &ba_story.scroll, 1);
+  h = hash(h, &emphatic, sizeof emphatic);
+  if (emphatic)
+    h = hash(h, &ba_story.serial, sizeof ba_story.serial);
   if (ba_viewport.inspect || ba_viewport.panel == 2) {
     h = hash(h, w->players, sizeof w->players);
     h = hash(h, w->crates, w->crates_count * 7);
@@ -356,7 +362,9 @@ static void side(const ba_world *w, const ba_editor *e) {
       text(205, 94,
            ba_story.phase == 3 ? "PUSH" : ba_order_name(ba_story.order), 15);
     }
-    if (ba_story.phase == 1) {
+    if (emphatic) {
+      text(205, 116, caption->line[0], 15);
+    } else if (ba_story.phase == 1) {
       for (k = 0; k < w->players_count; ++k)
         if (ba_priority(ba_story.round, ba_story.tick, w->players_count, k) ==
                 ba_story.actor &&
